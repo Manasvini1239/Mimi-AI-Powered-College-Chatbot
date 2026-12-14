@@ -2,10 +2,10 @@ Admissions:
 Students must have completed 12th grade with at least 60% marks.
 
 Fees:
-Tuition fee is $5000 per semester.
+Tuition fee is 50000 rupees per semester.
 
 Hostel:
-Hostel fee is $1200 per semester including mess.
+Hostel fee is 120000 rupees per semester including mess.
 
 Scholarships:
 Merit scholarships are available for students scoring above 85%.
@@ -23,7 +23,7 @@ Placements:
 Placement cell conducts training every semester.
 
 Courses:
-Available courses include Computer Science, Mechanical Engineering, Civil Engineering, and Business Administration.
+Available courses include Computer Science, Artificial Intelligence and Machine Learning Mechanical Engineering, Civil Engineering, and Business Administration.
 
 Contact:
 Admission office email is admissions@college.edu.
