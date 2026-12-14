@@ -1,102 +1,63 @@
+import logging
+import os
+
+import requests
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
-from transformers import pipeline
+
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+UNKNOWN = "I don't have that information yet. Please contact admissions@college.edu."
+
+SYSTEM = """You are a friendly college help desk assistant.
+Chat naturally and handle greetings and follow-up questions.
+For facts about the college, use ONLY the information below.
+If it is not there, reply exactly: {unknown}
+
+{data}"""
 
 
-# -------------------------
-# Load dataset
-# -------------------------
-with open("college_data.txt", "r", encoding="utf-8") as f:
-    data = f.read()
-
-documents = data.split("\n\n")
-
-
-# -------------------------
-# Retriever
-# -------------------------
-class Retriever:
-    def __init__(self, docs, top_k=2):
-        self.docs = docs
-        self.top_k = top_k
-        self.vectorizer = TfidfVectorizer()
-        self.doc_vectors = self.vectorizer.fit_transform(docs)
-
-    def retrieve(self, query):
-        query_vector = self.vectorizer.transform([query])
-        similarities = cosine_similarity(
-            query_vector,
-            self.doc_vectors
-        ).flatten()
-
-        top_indices = similarities.argsort()[::-1][:self.top_k]
-        return [self.docs[i] for i in top_indices]
-
-
-# -------------------------
-# Generator using FLAN-T5
-# -------------------------
-class Generator:
-    def __init__(self, max_tokens=80):
-        self.pipe = pipeline(
-            "text2text-generation",
-            model="google/flan-t5-base",
-            framework="pt"
-        )
-        self.max_tokens = max_tokens
-
-    def generate(self, query, context):
-        prompt = f"""
-Answer the college-related question ONLY using the context below.
-If answer is not available, say: Information not available.
-
-Context:
-{context}
-
-Question:
-{query}
-"""
-
-        output = self.pipe(
-            prompt,
-            max_new_tokens=self.max_tokens
-        )
-
-        return output[0]["generated_text"]
-
-
-# -------------------------
-# Chatbot
-# -------------------------
 class CollegeChatbot:
-    def __init__(self, top_k=2, max_tokens=80):
-        self.retriever = Retriever(documents, top_k)
-        self.generator = Generator(max_tokens)
+    def __init__(self, path="college_data.txt"):
+        with open(path, encoding="utf-8") as f:
+            self.data = f.read()
+        self.docs = [d.strip() for d in self.data.split("\n\n") if d.strip()]
+        # Character n-grams also match "fee"/"fees" and small typos
+        self.vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5))
+        self.vectors = self.vectorizer.fit_transform(self.docs)
 
-    def chat(self, query):
-        retrieved_docs = self.retriever.retrieve(query)
-        context = "\n".join(retrieved_docs)
-        answer = self.generator.generate(query, context)
-        return answer
+    def chat(self, query, history):
+        """Return (answer, source). history is a list of (question, answer)."""
+        key = os.getenv("GEMINI_API_KEY")
+        if key:
+            try:
+                answer = self._ask_llm(key, query, history)
+                return answer, "unknown" if UNKNOWN in answer else "llm"
+            except (requests.RequestException, KeyError, IndexError) as e:
+                logging.warning("Gemini failed: %s", e)
+        return self._search(query)
 
+    def _ask_llm(self, key, query, history):
+        contents = []
+        for question, answer in history:
+            contents.append({"role": "user", "parts": [{"text": question}]})
+            contents.append({"role": "model", "parts": [{"text": answer}]})
+        contents.append({"role": "user", "parts": [{"text": query}]})
+        system = SYSTEM.format(unknown=UNKNOWN, data=self.data)
+        r = requests.post(
+            URL,
+            headers={"x-goog-api-key": key},
+            json={"system_instruction": {"parts": [{"text": system}]}, "contents": contents},
+            timeout=30,
+        )
+        r.raise_for_status()
+        parts = r.json()["candidates"][0]["content"]["parts"]
+        return "".join(p.get("text", "") for p in parts).strip()
 
-# -------------------------
-# Main program
-# -------------------------
-if __name__ == "__main__":
-    top_k = int(input("Top K docs (1-5): "))
-    max_tokens = int(input("Max tokens: "))
-
-    bot = CollegeChatbot(top_k, max_tokens)
-
-    print("\nCollege FAQ Chatbot")
-    print("Type 'quit' to exit\n")
-
-    while True:
-        query = input("You: ")
-
-        if query.lower() == "quit":
-            break
-
-        response = bot.chat(query)
-        print("Bot:", response)
+    def _search(self, query):
+        """Backup when there is no API key or the API is down."""
+        scores = cosine_similarity(self.vectorizer.transform([query]), self.vectors)[0]
+        best = scores.argmax()
+        if scores[best] < 0.1:
+            return UNKNOWN, "unknown"
+        return self.docs[best], "search"
