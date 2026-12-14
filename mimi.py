@@ -3,107 +3,208 @@ import sqlite3
 import requests
 from flask import Flask, request
 
-KEY = input("Paste your Gemini key (or just press Enter): ").strip()
+KEY = input("Paste your Gemini key (or press Enter): ").strip()
 URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
-DATA = open("college_data.txt", encoding="utf-8").read()
+
+with open("college_data.txt", encoding="utf-8") as f:
+    DATA = f.read()
 
 db = sqlite3.connect("mimi.db", check_same_thread=False)
 db.execute("CREATE TABLE IF NOT EXISTS chats (question TEXT, answer TEXT)")
 
-PAGE = """<!doctype html><meta charset="utf-8"><title>Mimi</title>
+PAGE = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mimi | Your College Buddy</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}
-body{font-family:'Comic Sans MS',system-ui;color:#5a3560;margin:0;min-height:100vh;background:linear-gradient(135deg,#ffd6e8,#e8dcff,#d4f0ff)}
-.box{max-width:430px;margin:14px auto;background:#fff7fb;border:5px solid #ff9ec4;border-radius:40px;overflow:hidden;box-shadow:0 14px 35px #d66a9a66}
-header{padding:12px;text-align:center;color:#fff;background:linear-gradient(90deg,#ff8fb8,#c9a7ff);border-bottom:6px dotted #fff}
-.face{font-size:40px;background:#fff;width:68px;height:68px;line-height:68px;border-radius:50%;margin:auto;animation:bounce 2s infinite}
-h2{margin:4px 0 0;font-size:28px}
-header small{font-size:14px}
-#log{height:46vh;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:14px;background-image:radial-gradient(#ffc2d9 3px,transparent 4px),radial-gradient(#d8c2ff 3px,transparent 4px);background-size:44px 44px;background-position:0 0,22px 22px}
-p{margin:0;padding:11px 16px;background:#f1e8ff;border:2px solid #d8c2ff;border-radius:22px 22px 22px 4px;box-shadow:0 4px 0 #e3d4ff;align-self:flex-start;max-width:82%;white-space:pre-wrap;animation:pop .3s}
-p::before{content:"🐰 "}
-p.me{background:#ffd1e3;border-color:#ff9ec4;border-radius:22px 22px 4px 22px;box-shadow:0 4px 0 #ffb0ce;align-self:flex-end}
-p.me::before{content:"🌸 "}
-#chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:10px;background:#ffe3ef;border-top:6px dotted #fff}
-form{display:flex;gap:8px;padding:0 12px 14px;background:#ffe3ef}
-input,button{font:inherit;color:inherit;background:#fff;border:3px solid #ff9ec4;border-radius:30px;padding:8px 14px}
-input{flex:1;min-width:0}
-button{cursor:pointer;transition:transform .2s}
-button:hover{transform:rotate(-4deg) scale(1.08)}
-form button{background:#ff8fb8;color:#fff}
-.side{position:fixed;top:0;bottom:0;width:calc(50% - 230px);display:flex;flex-direction:column;justify-content:space-around;align-items:center;font-size:40px;pointer-events:none}
-.left{left:0}
-.right{right:0}
-.side b{font-size:110px;animation:bounce 2s infinite}
-.side span{animation:bounce 3s infinite}
-.side em{font-size:18px;font-style:normal;background:#fff;border:3px solid #ff9ec4;border-radius:20px;padding:8px 14px}
-@keyframes pop{from{transform:scale(.6);opacity:0}}
-@keyframes bounce{50%{transform:translateY(-12px) rotate(6deg)}}
-@media (max-width:800px){.side{display:none}}
+* { box-sizing:border-box; }
+body {
+    margin:0; height:100vh; overflow:hidden; color:#f4f3ff;
+    font-family:Nunito,"Segoe UI",sans-serif;
+    background:
+        radial-gradient(ellipse at 15% 20%, #5b3fd1aa, transparent 45%),
+        radial-gradient(ellipse at 85% 15%, #0fb5ae88, transparent 45%),
+        radial-gradient(ellipse at 70% 95%, #e0559a77, transparent 50%),
+        #0b0d24;
+    display:flex; align-items:center; justify-content:center; gap:50px; padding:20px;
+}
+.star { position:fixed; width:3px; height:3px; border-radius:50%; background:white; animation:twinkle 3s infinite; z-index:-1; }
+@keyframes twinkle { 50% { opacity:.15; } }
+
+.buddy { width:240px; text-align:center; }
+.bubble { background:white; color:#2a2352; padding:12px 16px; border-radius:18px; font-weight:800; margin-bottom:24px; }
+.bot-body { animation:float 4s ease-in-out infinite; }
+@keyframes float { 50% { transform:translateY(-12px); } }
+.antenna { width:4px; height:24px; background:#b9adff; margin:auto; position:relative; }
+.antenna::before { content:""; position:absolute; top:-12px; left:-6px; width:16px; height:16px; border-radius:50%; background:#5ff2df; box-shadow:0 0 18px #5ff2df; }
+.head { width:170px; height:135px; margin:auto; border-radius:55px; background:linear-gradient(160deg,#ffffff,#c9c0ff); padding:20px 16px; box-shadow:0 0 40px #8d75ff88; }
+.face { height:95px; border-radius:36px; background:#171538; position:relative; }
+.eye { position:absolute; top:30px; width:18px; height:24px; border-radius:50%; background:#5ff2df; box-shadow:0 0 12px #5ff2df; animation:blink 4s infinite; }
+.eye.l { left:32px; }
+.eye.r { right:32px; }
+@keyframes blink { 0%,92%,100% { transform:scaleY(1); } 96% { transform:scaleY(.1); } }
+.mouth { position:absolute; left:58px; top:58px; width:22px; height:11px; border-radius:0 0 22px 22px; background:#ff8fc4; }
+.talking .mouth { animation:talk .35s infinite alternate; }
+@keyframes talk { to { height:20px; } }
+.belly { width:105px; height:70px; margin:8px auto 0; border-radius:28px 28px 45px 45px; background:linear-gradient(160deg,#ffffff,#c9c0ff); font-size:30px; line-height:70px; color:#ff6fb1; }
+
+.chat { width:100%; max-width:620px; height:min(92vh,720px); display:flex; flex-direction:column; background:#ffffff14; border:1px solid #ffffff33; border-radius:28px; backdrop-filter:blur(18px); overflow:hidden; }
+header { padding:18px 24px; border-bottom:1px solid #ffffff22; }
+header h1 { margin:0; font-size:24px; font-weight:800; }
+header p { margin:2px 0 0; font-size:13px; color:#c7c3ee; }
+#log { flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:14px; }
+.message { max-width:82%; padding:12px 17px; border-radius:20px; line-height:1.6; font-size:15px; white-space:pre-wrap; }
+.bot { align-self:flex-start; background:#ffffff; color:#27224a; border-bottom-left-radius:6px; }
+.me { align-self:flex-end; background:linear-gradient(135deg,#7c5cff,#e0559a); border-bottom-right-radius:6px; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; padding:0 20px 14px; }
+.chips button { background:#ffffff18; border:1px solid #ffffff44; color:white; border-radius:20px; padding:7px 14px; font:inherit; font-size:13px; cursor:pointer; }
+.chips button:hover { background:#ffffff33; }
+form { display:flex; gap:10px; padding:0 20px 20px; }
+input { flex:1; min-width:0; border:1px solid #ffffff44; background:#0b0d2499; color:white; border-radius:25px; padding:13px 20px; font:inherit; }
+form button { border:0; border-radius:25px; padding:0 24px; background:#5ff2df; color:#11143a; font:inherit; font-weight:800; cursor:pointer; }
+button:focus-visible, input:focus-visible { outline:2px solid #5ff2df; outline-offset:2px; }
+@media (max-width:850px) { .buddy { display:none; } body { padding:10px; } }
+@media (prefers-reduced-motion:reduce) { * { animation:none !important; } }
 </style>
-<div class="side left"><span>🌸</span><em>Hi bestie! 💕</em><b>🐰</b><span>🍓</span><span>⭐</span></div>
-<div class="side right"><span>🎀</span><b>🐰</b><em>Ask me anything ✨</em><span>🧁</span><span>🌈</span></div>
-<div class="box">
-<header><div class="face">🐰</div><h2>🎀 Mimi 🎀</h2><small>✨ your cute college buddy ✨</small></header>
-<div id="log"><p>Hiii! I'm Mimi 🌷 Ask me about college.</p></div>
-<div id="chips"><button>💰 Fees</button><button>🏠 Hostel</button><button>📚 Library</button><button>🍔 Cafeteria</button><button>🎓 Courses</button></div>
-<form id="f"><input id="q" placeholder="Type something sweet..." autocomplete="off"><button>Send 💌</button></form>
+</head>
+<body>
+
+<div class="buddy" id="buddy">
+    <div class="bubble" id="bubble" aria-live="polite">Hi, I'm Mimi! What's on your mind?</div>
+    <div class="bot-body">
+        <div class="antenna"></div>
+        <div class="head"><div class="face">
+            <div class="eye l"></div><div class="eye r"></div><div class="mouth"></div>
+        </div></div>
+        <div class="belly">&#9829;</div>
+    </div>
 </div>
+
+<main class="chat">
+    <header>
+        <h1>Mimi</h1>
+        <p>Your college buddy for quick answers</p>
+    </header>
+    <div id="log" aria-live="polite">
+        <div class="message bot">Hey there! Ask me about fees, courses, hostel, library or campus life.</div>
+    </div>
+    <div class="chips">
+        <button onclick="ask('What are the college fees?')">Fees</button>
+        <button onclick="ask('Tell me about hostel facilities')">Hostel</button>
+        <button onclick="ask('What are the library timings?')">Library</button>
+        <button onclick="ask('Tell me about the cafeteria')">Cafeteria</button>
+        <button onclick="ask('Tell me about courses')">Courses</button>
+    </div>
+    <form id="f">
+        <input id="q" placeholder="Type your question" aria-label="Your question" autocomplete="off">
+        <button>Send</button>
+    </form>
+</main>
+
 <script>
-const log = document.getElementById("log"), q = document.getElementById("q");
+for (let i = 0; i < 60; i++) {
+    const s = document.createElement("span");
+    s.className = "star";
+    s.style.left = Math.random() * 100 + "vw";
+    s.style.top = Math.random() * 100 + "vh";
+    s.style.animationDelay = Math.random() * 3 + "s";
+    document.body.appendChild(s);
+}
+
+const log = document.getElementById("log");
+const q = document.getElementById("q");
+const buddy = document.getElementById("buddy");
+const bubble = document.getElementById("bubble");
+
 function add(text, cls) {
-  const p = document.createElement("p");
-  p.textContent = text;
-  p.className = cls || "";
-  log.append(p);
-  p.scrollIntoView({block: "nearest"});
-  return p;
+    const div = document.createElement("div");
+    div.className = "message " + cls;
+    div.textContent = text;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+    return div;
 }
+
 async function ask(message) {
-  if (!message) return;
-  q.value = "";
-  add(message, "me");
-  const reply = add("Mimi is typing 💭");
-  try {
-    const res = await fetch("/chat", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({message})});
-    reply.textContent = (await res.json()).answer;
-  } catch {
-    reply.textContent = "Oh no, something went wrong 🥺";
-  }
-  reply.scrollIntoView({block: "nearest"});
+    if (!message.trim()) return;
+    q.value = "";
+    add(message, "me");
+    const reply = add("Typing...", "bot");
+    buddy.classList.add("talking");
+    bubble.textContent = "Let me check that...";
+    try {
+        const res = await fetch("/chat", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({message})
+        });
+        if (!res.ok) throw new Error("Request failed");
+        reply.textContent = (await res.json()).answer;
+        bubble.textContent = "There you go!";
+    } catch (error) {
+        reply.textContent = "I couldn't connect. Please try again.";
+        bubble.textContent = "Something went wrong.";
+    }
+    log.scrollTop = log.scrollHeight;
+    setTimeout(() => buddy.classList.remove("talking"), 1500);
 }
-document.getElementById("f").onsubmit = e => { e.preventDefault(); ask(q.value.trim()); };
-document.getElementById("chips").onclick = e => {
-  if (e.target.tagName === "BUTTON") ask(e.target.textContent.split(" ")[1]);
+
+document.getElementById("f").onsubmit = function (e) {
+    e.preventDefault();
+    ask(q.value.trim());
 };
-</script>"""
+</script>
+</body>
+</html>
+"""
 
 
 def words(text):
-    skip = {"the", "are", "what", "there", "and", "for", "how", "about", "college"}
-    return {w.rstrip("s") for w in re.findall(r"[a-z]+", text.lower()) if len(w) > 2 and w not in skip}
+    skip = {"the", "are", "what", "there", "and", "for",
+            "how", "about", "college"}
+    return {
+        w.rstrip("s")
+        for w in re.findall(r"[a-z]+", text.lower())
+        if len(w) > 2 and w not in skip
+    }
 
 
 def simple_answer(question):
     if question.lower().strip(" !.") in ("hi", "hii", "hello", "hey"):
-        return "Hello! Ask me about fees, hostel, library and more."
+        return "Hey! What would you like to know about the college?"
+
     blocks = [b.strip() for b in DATA.split("\n\n") if b.strip()]
-    best = max(blocks, key=lambda b: len(words(question) & words(b)))
-    return best if words(question) & words(best) else "Sorry, I don't know that yet."
+    best = max(blocks, key=lambda b: len(words(question) & words(b)), default="")
+
+    if words(question) & words(best):
+        return best
+    return "Sorry, I don't have that information yet."
 
 
 def reply_to(question):
     if KEY:
         try:
-            prompt = ("You are Mimi, a cute, friendly college helper. Keep replies short. "
-                      "Use only this information for college facts:\n" + DATA + "\nStudent: " + question)
-            r = requests.post(URL, headers={"x-goog-api-key": KEY},
-                              json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=30)
+            prompt = (
+                "You are Mimi, a warm and friendly college assistant for adult students. "
+                "Reply clearly and concisely in plain text. "
+                "Use only the following information for college facts:\n"
+                + DATA + "\nStudent: " + question
+            )
+            r = requests.post(
+                URL,
+                headers={"x-goog-api-key": KEY},
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout=30
+            )
             r.raise_for_status()
             return r.json()["candidates"][0]["content"]["parts"][0]["text"]
         except Exception as e:
             print("Gemini problem:", e)
+
     return simple_answer(question)
 
 
@@ -124,4 +225,5 @@ def chat():
     return {"answer": answer}
 
 
-app.run(port=5000)
+if __name__ == "__main__":
+    app.run(port=5001, debug=False)
